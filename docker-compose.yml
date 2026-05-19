@@ -1,0 +1,57 @@
+# permit0-mcp — run the Gmail and Outlook MCP servers as long-lived
+# HTTP (streamable-http) services.
+#
+#   docker compose up --build
+#
+# Endpoints (MCP streamable-http):
+#   gmail   → http://localhost:8000/mcp
+#   outlook → http://localhost:8001/mcp
+#
+# Both talk to the permit0 daemon on the host at :9090 (override with
+# PERMIT0_URL). On Linux the `extra_hosts` entry makes host.docker.internal
+# resolve to the host; on Docker Desktop it already works.
+#
+# OAuth state lives in the named volumes below:
+#   - gmail needs ~/.permit0/gmail_credentials.json (your OAuth desktop-app
+#     JSON) seeded into the gmail-state volume, plus a one-time interactive
+#     login to mint gmail_token.json — see gmail-mcp/README.md.
+#   - outlook does an MSAL device-code login on first call; watch the
+#     container logs (`docker compose logs -f outlook`) for the URL + code.
+
+services:
+  gmail:
+    build: ./gmail-mcp
+    image: permit0-gmail-mcp
+    ports:
+      - "8000:8000"
+    environment:
+      MCP_TRANSPORT: http
+      MCP_HOST: 0.0.0.0
+      MCP_PORT: "8000"
+      PERMIT0_URL: ${PERMIT0_URL:-http://host.docker.internal:9090}
+    volumes:
+      - gmail-state:/home/app/.permit0
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  outlook:
+    build: ./outlook-mcp
+    image: permit0-outlook-mcp
+    ports:
+      - "8001:8000"
+    environment:
+      MCP_TRANSPORT: http
+      MCP_HOST: 0.0.0.0
+      MCP_PORT: "8000"
+      PERMIT0_URL: ${PERMIT0_URL:-http://host.docker.internal:9090}
+      # MSGRAPH_CLIENT_ID: <your-azure-app-client-id>   # optional override
+    volumes:
+      - outlook-state:/home/app/.permit0
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+volumes:
+  gmail-state:
+  outlook-state:

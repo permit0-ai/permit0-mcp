@@ -21,3 +21,50 @@ pip install -e gmail-mcp      # or outlook-mcp
 ```
 
 See each server's `README.md` for OAuth setup and Claude Code wiring.
+
+## Run with Docker
+
+Each server ships a `Dockerfile`. The image defaults to **stdio** transport
+(drop-in for Claude Code's `command`) and can switch to a long-lived
+**HTTP** service via `MCP_TRANSPORT=http`.
+
+```bash
+# stdio — wire as an MCP `command` in Claude Code:
+docker build -t permit0-gmail-mcp gmail-mcp
+docker run --rm -i \
+  -e PERMIT0_URL=http://host.docker.internal:9090 \
+  -v permit0-state:/home/app/.permit0 \
+  permit0-gmail-mcp
+```
+
+```jsonc
+// ~/.claude.json → "mcpServers"
+"permit0-gmail": {
+  "command": "docker",
+  "args": ["run", "--rm", "-i",
+           "-e", "PERMIT0_URL=http://host.docker.internal:9090",
+           "-v", "permit0-state:/home/app/.permit0",
+           "permit0-gmail-mcp"]
+}
+```
+
+Or run both as HTTP services:
+
+```bash
+docker compose up --build
+# gmail   → http://localhost:8000/mcp
+# outlook → http://localhost:8001/mcp
+```
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `MCP_TRANSPORT` | `stdio` | `stdio`, `http` (streamable-http), or `sse` |
+| `MCP_HOST` | `0.0.0.0` (in image) | bind address for `http`/`sse` |
+| `MCP_PORT` | `8000` | bind port for `http`/`sse` |
+| `PERMIT0_URL` | `http://host.docker.internal:9090` | permit0 daemon URL |
+
+OAuth state (the Gmail `gmail_credentials.json` / `gmail_token.json`, the
+Outlook MSAL token cache) lives under `/home/app/.permit0` — mount a volume
+there so it survives restarts. Do the first interactive login once (browser
+for Gmail, device code for Outlook — `docker compose logs -f outlook` shows
+the URL); see each server's `README.md`.

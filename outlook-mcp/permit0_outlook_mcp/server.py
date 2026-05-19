@@ -19,12 +19,17 @@ Configuration:
     MSGRAPH_CLIENT_ID    — override the default public client id
 """
 import json
+import os
 
 from mcp.server.fastmcp import FastMCP
 
 from .graph import call as graph
 
-server = FastMCP("permit0-outlook")
+server = FastMCP(
+    "permit0-outlook",
+    host=os.environ.get("MCP_HOST", "127.0.0.1"),
+    port=int(os.environ.get("MCP_PORT", "8000")),
+)
 
 
 # ── Search / Read ─────────────────────────────────────────────
@@ -258,7 +263,13 @@ def outlook_create_mailbox(name: str, parent_id: str = "") -> str:
 
 
 def main() -> None:
-    server.run()
+    # MCP_TRANSPORT: "stdio" (default, run as a Claude Code subprocess),
+    # "http" (streamable-http — long-lived service, e.g. in Docker), or "sse".
+    transport = os.environ.get("MCP_TRANSPORT", "stdio")
+    if transport == "stdio":
+        server.run()
+    else:
+        server.run(transport="streamable-http" if transport == "http" else transport)
 
 
 if __name__ == "__main__":
