@@ -33,7 +33,7 @@ def get_token() -> str:
             _save_cache(cache)
             return result["access_token"]
     # No cached token — fall back to device code. Print the prompt to stderr
-    # so it shows up even when this is launched as a subprocess (Claude Code).
+    # so it shows up even when launched as a subprocess of an MCP client.
     flow = app.initiate_device_flow(scopes=SCOPES)
     if "user_code" not in flow:
         raise RuntimeError(f"device flow failed: {flow}")

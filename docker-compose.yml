@@ -45,7 +45,10 @@ services:
       MCP_HOST: 0.0.0.0
       MCP_PORT: "8000"
       PERMIT0_URL: ${PERMIT0_URL:-http://host.docker.internal:9090}
-      # MSGRAPH_CLIENT_ID: <your-azure-app-client-id>   # optional override
+      # Optional: override the Outlook MSAL app — set MSGRAPH_CLIENT_ID in .env.
+      # Listed without a value so it only reaches the container when defined;
+      # otherwise the server's built-in public client ID is used.
+      MSGRAPH_CLIENT_ID:
     volumes:
       - outlook-state:/home/app/.permit0
     extra_hosts:

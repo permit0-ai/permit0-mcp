@@ -1,8 +1,11 @@
-"""MCP server exposing Outlook (Microsoft Graph) tools to Claude Code.
+"""MCP server exposing Outlook (Microsoft Graph) tools over the Model
+Context Protocol.
+
+Usable by any MCP-compatible client or agent framework.
 
 This is a **plain MCP server** — it does no permit0 evaluation itself.
-All policy enforcement lives at the Claude Code PreToolUse hook layer
-(`permit0 hook`), which receives every tool invocation Claude Code makes
+All policy enforcement lives at the permit0 hook layer
+(`permit0 hook`), which receives every tool invocation the MCP client makes
 (including these MCP tools, prefixed `mcp__permit0-outlook__*`) and
 evaluates them against `packs/email/risk_rules/`.
 
@@ -263,7 +266,7 @@ def outlook_create_mailbox(name: str, parent_id: str = "") -> str:
 
 
 def main() -> None:
-    # MCP_TRANSPORT: "stdio" (default, run as a Claude Code subprocess),
+    # MCP_TRANSPORT: "stdio" (default, run as an MCP client subprocess),
     # "http" (streamable-http — long-lived service, e.g. in Docker), or "sse".
     transport = os.environ.get("MCP_TRANSPORT", "stdio")
     if transport == "stdio":

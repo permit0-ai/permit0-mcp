@@ -1,20 +1,24 @@
 # permit0-outlook-mcp
 
-MCP server that exposes Outlook tools (Microsoft Graph) to Claude Code, **each
-call gated by permit0** so policy is enforced before any email is sent, moved,
-or deleted.
+MCP server that exposes Outlook tools (Microsoft Graph) to any MCP-compatible
+client or agent framework, **each call gated by permit0** so policy is
+enforced before any email is sent, moved, or deleted.
 
 ## Architecture
 
+This is a **plain MCP server** — it does no policy evaluation itself. The
+gate is the permit0 hook, which the MCP client runs before every tool call:
+
 ```
-Claude Code  ──MCP/stdio──▶  permit0-outlook-mcp
-                               │
-                               ├─▶ @permit0.guard("email.X")
-                               │    └─ POST /api/v1/check_action ──▶ permit0 daemon
-                               │                                       (allow/deny/human)
-                               │
-                               └─▶ Microsoft Graph API
-                                    (only on allow)
+MCP client
+   │
+   │  1. permit0 hook intercepts the tool call
+   ▼
+permit0 hook  ──▶  POST /api/v1/check_action  ──▶  permit0 daemon
+   │                                                (allow / deny / human)
+   │  2. on allow, client dispatches the call over MCP/stdio
+   ▼
+permit0-outlook-mcp  ──HTTPS──▶  Microsoft Graph API
 ```
 
 ## Tools exposed
@@ -49,8 +53,8 @@ pip install -e outlook-mcp     # this server
 
 ### 3. Log in to Outlook once (creates token cache)
 
-The MCP server runs as a subprocess of Claude Code, where interactive login is
-clunky. Pre-populate the token cache by triggering the auth flow once:
+The MCP server runs as a subprocess of the MCP client, where interactive login
+is clunky. Pre-populate the token cache by triggering the auth flow once:
 
 ```bash
 python -c "from permit0_outlook_mcp.auth import get_token; get_token()"
@@ -60,10 +64,10 @@ Visit the Microsoft device-login URL it prints, sign in with your personal
 Outlook account, approve `Mail.ReadWrite` + `Mail.Send`. Token caches to
 `~/.permit0/outlook_token.json` and is reused by this MCP server.
 
-### 4. Wire into Claude Code
+### 4. Wire into your MCP client
 
-Add to your Claude Code config (typically `~/.claude.json` or a project-local
-`.mcp.json`):
+Add to your MCP client's config (e.g. `~/.claude.json` or a project-local
+`.mcp.json` for Claude Code, or the equivalent for your client):
 
 ```json
 {
@@ -78,25 +82,25 @@ Add to your Claude Code config (typically `~/.claude.json` or a project-local
 }
 ```
 
-Restart Claude Code. The 9 tools above appear in its tool list.
+Restart your MCP client. The 9 tools above appear in its tool list.
 
 ## Try it
 
-In Claude Code:
+From an MCP client / agent:
 
 > List the 5 most recent emails in my inbox and archive all promotional emails from last week.
 
-Claude Code will call `outlook_list` (no permit0 check), then for each
+The agent will call `outlook_list` (no permit0 check), then for each
 candidate message, call `outlook_archive(message_id=...)`. Each archive call
 hits permit0 — you'll see the decisions live in the dashboard at
 http://localhost:9090/ui/ under the **Audit** tab.
 
 > Send an email to bob@example.com with subject "test" and body "hi".
 
-Claude Code calls `outlook_send(to=..., subject=..., body=...)`. permit0
+The agent calls `outlook_send(to=..., subject=..., body=...)`. permit0
 evaluates `email.send` against its risk rule. A clean send → ALLOW. Embedding
 something like `password is hunter2` in the body → DENY (the SDK raises
-`permit0.Denied`, the MCP layer reports the block to Claude Code).
+`permit0.Denied`, the MCP layer reports the block to the client).
 
 ## Combining with shadow mode
 
@@ -107,9 +111,10 @@ export PERMIT0_SHADOW=1   # for `permit0 hook` use
 ```
 
 Note: this env var is read by the **`permit0 hook`** subcommand
-(Claude Code PreToolUse). The MCP server itself enforces directly via
-`@permit0.guard` — there's no built-in shadow flag yet. If you want shadow
-mode for MCP tools too, ask and we'll add it.
+(the pre-tool-call hook that MCP clients run before each tool call). The MCP
+server itself enforces directly via `@permit0.guard` — there's no built-in
+shadow flag yet. If you want shadow mode for MCP tools too, ask and we'll
+add it.
 
 ## Configuration
 

@@ -1,20 +1,24 @@
 # permit0-gmail-mcp
 
-MCP server that exposes Gmail tools (Gmail API v1) to Claude Code, **each
-call gated by permit0**. Mirrors `../outlook-mcp` — same 13 tools, same
-norm actions, same risk rules.
+MCP server that exposes Gmail tools (Gmail API v1) to any MCP-compatible
+client or agent framework, **each call gated by permit0**. Mirrors
+`../outlook-mcp` — same 13 tools, same norm actions, same risk rules.
 
 ## Architecture
 
+This is a **plain MCP server** — it does no policy evaluation itself. The
+gate is the permit0 hook, which the MCP client runs before every tool call:
+
 ```
-Claude Code  ──MCP/stdio──▶  permit0-gmail-mcp
-                               │
-                               ├─▶ @permit0.guard("email.X")
-                               │    └─ POST /api/v1/check_action ──▶ permit0 daemon
-                               │                                       (allow/deny/human)
-                               │
-                               └─▶ Gmail API (gmail.googleapis.com/gmail/v1)
-                                    (only on allow)
+MCP client
+   │
+   │  1. permit0 hook intercepts the tool call
+   ▼
+permit0 hook  ──▶  POST /api/v1/check_action  ──▶  permit0 daemon
+   │                                                (allow / deny / human)
+   │  2. on allow, client dispatches the call over MCP/stdio
+   ▼
+permit0-gmail-mcp  ──HTTPS──▶  Gmail API (gmail.googleapis.com/gmail/v1)
 ```
 
 ## Tools exposed
@@ -64,17 +68,19 @@ pip install -e gmail-mcp
 
 ### 3. First-time login (interactive consent)
 
-The first call from Claude Code (or the line below) will pop a browser to
-ask for Google consent. The token caches at `~/.permit0/gmail_token.json`
+The first call from your MCP client (or the line below) will pop a browser
+to ask for Google consent. The token caches at `~/.permit0/gmail_token.json`
 and silent-refreshes after that.
 
 ```bash
 python -c "from permit0_gmail_mcp.auth import get_token; print(bool(get_token()))"
 ```
 
-### 4. Wire into Claude Code
+### 4. Wire into your MCP client
 
-Add to `~/.claude.json` under top-level `mcpServers`:
+Add to your MCP client's configuration under the top-level `mcpServers` key
+(e.g. `~/.claude.json` for Claude Code, `claude_desktop_config.json` for
+Claude Desktop, or the equivalent for your client):
 
 ```json
 {
@@ -89,7 +95,7 @@ Add to `~/.claude.json` under top-level `mcpServers`:
 }
 ```
 
-Restart Claude Code. The 13 `gmail_*` tools appear.
+Restart your MCP client. The 13 `gmail_*` tools appear.
 
 You can have **both** `permit0-outlook` and `permit0-gmail` configured at
 the same time — both gate through the same permit0 daemon, both lower to
@@ -97,11 +103,11 @@ the same `email.*` norm actions, same risk rules.
 
 ## Try it
 
-In Claude Code:
+From an MCP client / agent:
 
 > Search my Gmail for "newsletter" emails from the past 7 days and archive all results.
 
-Claude Code will call `gmail_search(query="newsletter newer_than:7d")` →
+The agent will call `gmail_search(query="newsletter newer_than:7d")` →
 permit0 evaluates each result's `gmail_archive(message_id=...)`.
 
 > Read that entire thread.

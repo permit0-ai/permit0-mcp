@@ -53,7 +53,7 @@ def get_token() -> str:
         return creds.token
 
     # First-time login: needs interactive consent. Inform the user via stderr
-    # in case this MCP server is running as a Claude Code subprocess.
+    # in case this MCP server is running as a subprocess of an MCP client.
     if not CREDENTIALS_PATH.exists():
         raise RuntimeError(
             f"Gmail OAuth credentials not found at {CREDENTIALS_PATH}.\n"
