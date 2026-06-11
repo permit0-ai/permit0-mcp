@@ -49,3 +49,4 @@ def _save_cache(cache: msal.SerializableTokenCache) -> None:
     TOKEN_CACHE.parent.mkdir(parents=True, exist_ok=True)
     if cache.has_state_changed:
         TOKEN_CACHE.write_text(cache.serialize())
+        TOKEN_CACHE.chmod(0o600)
