@@ -1,7 +1,7 @@
 # permit0-gmail-mcp — container image
 #
 # Build (from repo root):
-#   docker build -t permit0-gmail-mcp gmail-mcp
+#   docker build -t permit0-gmail-mcp -f gmail-mcp/Dockerfile .
 #
 # Run as an HTTP MCP service (long-lived):
 #   docker run --rm -p 8000:8000 \
@@ -29,9 +29,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 RUN useradd --create-home --uid 10001 app
 WORKDIR /app
 
+# Install shared package first (better layer caching).
+COPY shared/ /tmp/shared/
+RUN pip install --no-cache-dir /tmp/shared/ && rm -rf /tmp/shared/
+
 # Install deps first (better layer caching), then the package.
-COPY pyproject.toml README.md ./
-COPY permit0_gmail_mcp ./permit0_gmail_mcp
+COPY gmail-mcp/pyproject.toml gmail-mcp/README.md ./
+COPY gmail-mcp/permit0_gmail_mcp ./permit0_gmail_mcp
 RUN pip install --no-cache-dir .
 
 USER app

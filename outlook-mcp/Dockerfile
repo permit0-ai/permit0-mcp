@@ -1,7 +1,7 @@
 # permit0-outlook-mcp — container image
 #
 # Build (from repo root):
-#   docker build -t permit0-outlook-mcp outlook-mcp
+#   docker build -t permit0-outlook-mcp -f outlook-mcp/Dockerfile .
 #
 # Run as an HTTP MCP service (long-lived):
 #   docker run --rm -p 8001:8000 \
@@ -28,8 +28,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 RUN useradd --create-home --uid 10001 app
 WORKDIR /app
 
-COPY pyproject.toml README.md ./
-COPY permit0_outlook_mcp ./permit0_outlook_mcp
+# Install shared package first (better layer caching).
+COPY shared/ /tmp/shared/
+RUN pip install --no-cache-dir /tmp/shared/ && rm -rf /tmp/shared/
+
+COPY outlook-mcp/pyproject.toml outlook-mcp/README.md ./
+COPY outlook-mcp/permit0_outlook_mcp ./permit0_outlook_mcp
 RUN pip install --no-cache-dir .
 
 USER app

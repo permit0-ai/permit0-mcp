@@ -38,8 +38,8 @@ by the `MCP_TRANSPORT` env var:
 Build both images:
 
 ```bash
-docker build -t permit0-gmail-mcp   gmail-mcp
-docker build -t permit0-outlook-mcp outlook-mcp
+docker build -t permit0-gmail-mcp   -f gmail-mcp/Dockerfile .
+docker build -t permit0-outlook-mcp -f outlook-mcp/Dockerfile .
 ```
 
 Wire them into your MCP client's config under `mcpServers`. Your client then

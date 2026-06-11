@@ -5,15 +5,15 @@ Usable by any MCP-compatible client or agent framework.
 
 This is a **plain MCP server** — it does no permit0 evaluation itself.
 All policy enforcement lives at the permit0 hook layer
-(`permit0 hook`), which receives every tool invocation the MCP client makes
-(including these MCP tools, prefixed `mcp__permit0-outlook__*`) and
-evaluates them against `packs/email/risk_rules/`.
+(``permit0 hook``), which receives every tool invocation the MCP client makes
+(including these MCP tools, prefixed ``mcp__permit0-outlook__*``) and
+evaluates them against ``packs/email/risk_rules/``.
 
-The hook strips the `mcp__<server>__` prefix before normalizing, so
-`packs/email/normalizers/outlook_*.yaml` matches the bare tool names
+The hook strips the ``mcp__<server>__`` prefix before normalizing, so
+``packs/email/normalizers/outlook_*.yaml`` matches the bare tool names
 declared here.
 
-This server does NOT expose `set_forwarding` or `add_delegate` — those
+This server does NOT expose ``set_forwarding`` or ``add_delegate`` — those
 are account-takeover vectors and an LLM agent has no legitimate need
 for them. The corresponding norm actions still exist in the catalog so
 any other code path that attempts them is caught by permit0.
@@ -21,18 +21,13 @@ any other code path that attempts them is caught by permit0.
 Configuration:
     MSGRAPH_CLIENT_ID    — override the default public client id
 """
-import json
-import os
 
-from mcp.server.fastmcp import FastMCP
+from permit0_mcp_shared.response import to_json
+from permit0_mcp_shared.server import create_server, run_server
 
 from .graph import call as graph
 
-server = FastMCP(
-    "permit0-outlook",
-    host=os.environ.get("MCP_HOST", "127.0.0.1"),
-    port=int(os.environ.get("MCP_PORT", "8000")),
-)
+server = create_server("permit0-outlook")
 
 
 # ── Search / Read ─────────────────────────────────────────────
@@ -58,14 +53,14 @@ def outlook_search(query: str = "", top: int = 10, skip: int = 0) -> str:
             parts.append(f"$skip={skip}")
         parts.append("$orderby=receivedDateTime desc")
     path = "/me/messages?" + "&".join(parts)
-    return json.dumps(graph("GET", path), indent=2, ensure_ascii=False)
+    return to_json(graph("GET", path))
 
 
 @server.tool()
 def outlook_read(message_id: str) -> str:
     """Read full content (subject, body, recipients, headers) of one message
     by id."""
-    return json.dumps(graph("GET", f"/me/messages/{message_id}"), indent=2, ensure_ascii=False)
+    return to_json(graph("GET", f"/me/messages/{message_id}"))
 
 
 @server.tool()
@@ -77,14 +72,14 @@ def outlook_read_thread(thread_id: str) -> str:
         "&$select=id,subject,from,receivedDateTime,body,isRead"
         "&$orderby=receivedDateTime asc"
     )
-    return json.dumps(graph("GET", path), indent=2, ensure_ascii=False)
+    return to_json(graph("GET", path))
 
 
 @server.tool()
 def outlook_list_mailboxes() -> str:
     """List all mail folders (inbox, archive, sent, custom folders, …)
     with ids and message counts. Use folder ids with outlook_move."""
-    return json.dumps(graph("GET", "/me/mailFolders"), indent=2, ensure_ascii=False)
+    return to_json(graph("GET", "/me/mailFolders"))
 
 
 # ── Draft / Send ──────────────────────────────────────────────
@@ -137,7 +132,7 @@ def outlook_draft(
         if to:
             msg["toRecipients"] = [{"emailAddress": {"address": to}}]
         result = graph("POST", "/me/messages", msg)
-    return json.dumps(result, indent=2, ensure_ascii=False)
+    return to_json(result)
 
 
 @server.tool()
@@ -158,7 +153,7 @@ def outlook_send(
     """
     if from_draft_id:
         graph("POST", f"/me/messages/{from_draft_id}/send")
-        return json.dumps({"sent": True, "from_draft": from_draft_id}, indent=2, ensure_ascii=False)
+        return to_json({"sent": True, "from_draft": from_draft_id})
 
     if in_reply_to:
         endpoint = "replyAll" if reply_all else "reply"
@@ -166,14 +161,14 @@ def outlook_send(
         if body:
             payload["comment"] = body
         graph("POST", f"/me/messages/{in_reply_to}/{endpoint}", payload)
-        return json.dumps({"sent": True, "replied_to": in_reply_to}, indent=2, ensure_ascii=False)
+        return to_json({"sent": True, "replied_to": in_reply_to})
 
     if forward_from:
         payload = {"toRecipients": [{"emailAddress": {"address": to}}]}
         if body:
             payload["comment"] = body
         graph("POST", f"/me/messages/{forward_from}/forward", payload)
-        return json.dumps({"sent": True, "forwarded_from": forward_from}, indent=2, ensure_ascii=False)
+        return to_json({"sent": True, "forwarded_from": forward_from})
 
     msg = {
         "message": {
@@ -184,7 +179,7 @@ def outlook_send(
         "saveToSentItems": True,
     }
     graph("POST", "/me/sendMail", msg)
-    return json.dumps({"sent": True, "to": to}, indent=2, ensure_ascii=False)
+    return to_json({"sent": True, "to": to})
 
 
 # ── Read state / Flag ─────────────────────────────────────────
@@ -192,10 +187,8 @@ def outlook_send(
 @server.tool()
 def outlook_mark_read(message_id: str, read: bool = True) -> str:
     """Mark a message as read (read=True) or unread (read=False)."""
-    return json.dumps(
+    return to_json(
         graph("PATCH", f"/me/messages/{message_id}", {"isRead": read}),
-        indent=2,
-        ensure_ascii=False,
     )
 
 
@@ -203,10 +196,8 @@ def outlook_mark_read(message_id: str, read: bool = True) -> str:
 def outlook_flag(message_id: str, flagged: bool = True) -> str:
     """Flag (star) a message (flagged=True) or clear the flag (flagged=False)."""
     status = "flagged" if flagged else "notFlagged"
-    return json.dumps(
+    return to_json(
         graph("PATCH", f"/me/messages/{message_id}", {"flag": {"flagStatus": status}}),
-        indent=2,
-        ensure_ascii=False,
     )
 
 
@@ -217,30 +208,24 @@ def outlook_move(message_id: str, destination: str) -> str:
     """Move a message to ``destination`` mailbox. ``destination`` can be a
     Graph folder id, or one of the well-known names: 'inbox', 'archive',
     'junkemail', 'deleteditems', 'drafts', 'sentitems'."""
-    return json.dumps(
+    return to_json(
         graph("POST", f"/me/messages/{message_id}/move", {"destinationId": destination}),
-        indent=2,
-        ensure_ascii=False,
     )
 
 
 @server.tool()
 def outlook_archive(message_id: str) -> str:
     """Move a message to the Archive mailbox."""
-    return json.dumps(
+    return to_json(
         graph("POST", f"/me/messages/{message_id}/move", {"destinationId": "archive"}),
-        indent=2,
-        ensure_ascii=False,
     )
 
 
 @server.tool()
 def outlook_mark_spam(message_id: str) -> str:
     """Move a message to the Junk Email mailbox (trains the spam classifier)."""
-    return json.dumps(
+    return to_json(
         graph("POST", f"/me/messages/{message_id}/move", {"destinationId": "junkemail"}),
-        indent=2,
-        ensure_ascii=False,
     )
 
 
@@ -249,7 +234,7 @@ def outlook_delete(message_id: str) -> str:
     """Delete a message. Microsoft Graph moves it to Deleted Items
     (recoverable until the user empties that folder)."""
     graph("DELETE", f"/me/messages/{message_id}")
-    return json.dumps({"deleted": True, "message_id": message_id})
+    return to_json({"deleted": True, "message_id": message_id})
 
 
 # ── Mailbox management ────────────────────────────────────────
@@ -262,17 +247,11 @@ def outlook_create_mailbox(name: str, parent_id: str = "") -> str:
         path = f"/me/mailFolders/{parent_id}/childFolders"
     else:
         path = "/me/mailFolders"
-    return json.dumps(graph("POST", path, {"displayName": name}), indent=2, ensure_ascii=False)
+    return to_json(graph("POST", path, {"displayName": name}))
 
 
 def main() -> None:
-    # MCP_TRANSPORT: "stdio" (default, run as an MCP client subprocess),
-    # "http" (streamable-http — long-lived service, e.g. in Docker), or "sse".
-    transport = os.environ.get("MCP_TRANSPORT", "stdio")
-    if transport == "stdio":
-        server.run()
-    else:
-        server.run(transport="streamable-http" if transport == "http" else transport)
+    run_server(server)
 
 
 if __name__ == "__main__":
