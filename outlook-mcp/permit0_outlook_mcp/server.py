@@ -27,6 +27,7 @@ import os
 from mcp.server.fastmcp import FastMCP
 
 from .graph import call as graph
+from ._sanitize import escape_odata_search, escape_odata_string, safe_id
 
 server = FastMCP(
     "permit0-outlook",
@@ -49,10 +50,11 @@ def outlook_search(query: str = "", top: int = 10, skip: int = 0) -> str:
     ``query`` is provided, ``skip`` is ignored and you must page using the
     ``@odata.nextLink`` URL returned in the previous response (not exposed
     by this wrapper)."""
+    top = max(1, min(top, 1000))
     select = "$select=id,subject,from,receivedDateTime,isRead,conversationId"
     parts = [f"$top={top}", select]
     if query:
-        parts.insert(0, f'$search="{query}"')
+        parts.insert(0, f'$search="{escape_odata_search(query)}"')
     else:
         if skip > 0:
             parts.append(f"$skip={skip}")
@@ -65,6 +67,7 @@ def outlook_search(query: str = "", top: int = 10, skip: int = 0) -> str:
 def outlook_read(message_id: str) -> str:
     """Read full content (subject, body, recipients, headers) of one message
     by id."""
+    safe_id(message_id, "message_id")
     return json.dumps(graph("GET", f"/me/messages/{message_id}"), indent=2, ensure_ascii=False)
 
 
@@ -72,8 +75,9 @@ def outlook_read(message_id: str) -> str:
 def outlook_read_thread(thread_id: str) -> str:
     """Read all messages in a conversation. ``thread_id`` is a
     conversationId (you can get one via outlook_search → conversationId)."""
+    safe_id(thread_id, "thread_id")
     path = (
-        f"/me/messages?$filter=conversationId eq '{thread_id}'"
+        f"/me/messages?$filter=conversationId eq '{escape_odata_string(thread_id)}'"
         "&$select=id,subject,from,receivedDateTime,body,isRead"
         "&$orderby=receivedDateTime asc"
     )
@@ -105,6 +109,7 @@ def outlook_draft(
     - forward_from: create a forward draft from the given message id
     """
     if draft_id:
+        safe_id(draft_id, "draft_id")
         body_obj = {}
         if to:
             body_obj["toRecipients"] = [{"emailAddress": {"address": to}}]
@@ -114,6 +119,7 @@ def outlook_draft(
             body_obj["body"] = {"content": body, "contentType": "Text"}
         result = graph("PATCH", f"/me/messages/{draft_id}", body_obj)
     elif in_reply_to:
+        safe_id(in_reply_to, "in_reply_to")
         result = graph("POST", f"/me/messages/{in_reply_to}/createReply")
         if subject or body:
             update = {}
@@ -123,6 +129,7 @@ def outlook_draft(
                 update["body"] = {"content": body, "contentType": "Text"}
             result = graph("PATCH", f"/me/messages/{result['id']}", update)
     elif forward_from:
+        safe_id(forward_from, "forward_from")
         result = graph("POST", f"/me/messages/{forward_from}/createForward")
         if to:
             update = {"toRecipients": [{"emailAddress": {"address": to}}]}
@@ -157,10 +164,12 @@ def outlook_send(
     - from_draft_id: send an existing draft
     """
     if from_draft_id:
+        safe_id(from_draft_id, "from_draft_id")
         graph("POST", f"/me/messages/{from_draft_id}/send")
         return json.dumps({"sent": True, "from_draft": from_draft_id}, indent=2, ensure_ascii=False)
 
     if in_reply_to:
+        safe_id(in_reply_to, "in_reply_to")
         endpoint = "replyAll" if reply_all else "reply"
         payload = {}
         if body:
@@ -169,6 +178,7 @@ def outlook_send(
         return json.dumps({"sent": True, "replied_to": in_reply_to}, indent=2, ensure_ascii=False)
 
     if forward_from:
+        safe_id(forward_from, "forward_from")
         payload = {"toRecipients": [{"emailAddress": {"address": to}}]}
         if body:
             payload["comment"] = body
@@ -192,6 +202,7 @@ def outlook_send(
 @server.tool()
 def outlook_mark_read(message_id: str, read: bool = True) -> str:
     """Mark a message as read (read=True) or unread (read=False)."""
+    safe_id(message_id, "message_id")
     return json.dumps(
         graph("PATCH", f"/me/messages/{message_id}", {"isRead": read}),
         indent=2,
@@ -202,6 +213,7 @@ def outlook_mark_read(message_id: str, read: bool = True) -> str:
 @server.tool()
 def outlook_flag(message_id: str, flagged: bool = True) -> str:
     """Flag (star) a message (flagged=True) or clear the flag (flagged=False)."""
+    safe_id(message_id, "message_id")
     status = "flagged" if flagged else "notFlagged"
     return json.dumps(
         graph("PATCH", f"/me/messages/{message_id}", {"flag": {"flagStatus": status}}),
@@ -217,6 +229,7 @@ def outlook_move(message_id: str, destination: str) -> str:
     """Move a message to ``destination`` mailbox. ``destination`` can be a
     Graph folder id, or one of the well-known names: 'inbox', 'archive',
     'junkemail', 'deleteditems', 'drafts', 'sentitems'."""
+    safe_id(message_id, "message_id")
     return json.dumps(
         graph("POST", f"/me/messages/{message_id}/move", {"destinationId": destination}),
         indent=2,
@@ -227,6 +240,7 @@ def outlook_move(message_id: str, destination: str) -> str:
 @server.tool()
 def outlook_archive(message_id: str) -> str:
     """Move a message to the Archive mailbox."""
+    safe_id(message_id, "message_id")
     return json.dumps(
         graph("POST", f"/me/messages/{message_id}/move", {"destinationId": "archive"}),
         indent=2,
@@ -237,6 +251,7 @@ def outlook_archive(message_id: str) -> str:
 @server.tool()
 def outlook_mark_spam(message_id: str) -> str:
     """Move a message to the Junk Email mailbox (trains the spam classifier)."""
+    safe_id(message_id, "message_id")
     return json.dumps(
         graph("POST", f"/me/messages/{message_id}/move", {"destinationId": "junkemail"}),
         indent=2,
@@ -248,6 +263,7 @@ def outlook_mark_spam(message_id: str) -> str:
 def outlook_delete(message_id: str) -> str:
     """Delete a message. Microsoft Graph moves it to Deleted Items
     (recoverable until the user empties that folder)."""
+    safe_id(message_id, "message_id")
     graph("DELETE", f"/me/messages/{message_id}")
     return json.dumps({"deleted": True, "message_id": message_id})
 
@@ -259,6 +275,7 @@ def outlook_create_mailbox(name: str, parent_id: str = "") -> str:
     """Create a new mail folder. If ``parent_id`` is given, create as a
     child of that folder; otherwise create at the mailbox root."""
     if parent_id:
+        safe_id(parent_id, "parent_id")
         path = f"/me/mailFolders/{parent_id}/childFolders"
     else:
         path = "/me/mailFolders"

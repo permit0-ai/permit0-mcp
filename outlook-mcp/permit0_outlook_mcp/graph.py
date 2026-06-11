@@ -12,5 +12,6 @@ def call(method: str, path: str, body=None) -> dict:
     headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
     r = httpx.request(method, f"{GRAPH}{path}", headers=headers, json=body, timeout=30)
     if r.status_code >= 400:
-        raise RuntimeError(f"graph error {r.status_code}: {r.text}")
+        detail = r.text[:200] if r.text else ""
+        raise RuntimeError(f"graph error {r.status_code}: {detail}")
     return r.json() if r.text else {}

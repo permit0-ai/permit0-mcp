@@ -23,6 +23,7 @@ from mcp.server.fastmcp import FastMCP
 
 from .gmail import call as gmail
 from .mime import build_raw
+from ._sanitize import safe_id
 
 server = FastMCP(
     "permit0-gmail",
@@ -52,6 +53,7 @@ def gmail_search(query: str = "", top: int = 10, page_token: str = "") -> str:
 @server.tool()
 def gmail_read(message_id: str) -> str:
     """Read full content of one message by id (subject, body, headers, labels)."""
+    safe_id(message_id, "message_id")
     return json.dumps(
         gmail("GET", f"/messages/{message_id}", params={"format": "full"}),
         indent=2,
@@ -63,6 +65,7 @@ def gmail_read(message_id: str) -> str:
 def gmail_read_thread(thread_id: str) -> str:
     """Read all messages in a thread (Gmail's native thread concept).
     ``thread_id`` is a Gmail threadId."""
+    safe_id(thread_id, "thread_id")
     return json.dumps(
         gmail("GET", f"/threads/{thread_id}", params={"format": "full"}),
         indent=2,
@@ -102,6 +105,7 @@ def gmail_draft(
     in_reply_to_header = ""
 
     if in_reply_to:
+        safe_id(in_reply_to, "in_reply_to")
         orig = gmail("GET", f"/messages/{in_reply_to}", params={
             "format": "metadata",
             "metadataHeaders": "Message-ID,References,Subject",
@@ -115,6 +119,7 @@ def gmail_draft(
             orig_subj = headers.get("subject", "")
             subject = orig_subj if orig_subj.lower().startswith("re:") else f"Re: {orig_subj}"
     elif forward_from:
+        safe_id(forward_from, "forward_from")
         orig = gmail("GET", f"/messages/{forward_from}", params={"format": "full"})
         thread_id = orig.get("threadId", "")
 
@@ -127,6 +132,7 @@ def gmail_draft(
         payload["message"]["threadId"] = thread_id
 
     if draft_id:
+        safe_id(draft_id, "draft_id")
         result = gmail("PUT", f"/drafts/{draft_id}", body=payload)
     else:
         result = gmail("POST", "/drafts", body=payload)
@@ -152,6 +158,7 @@ def gmail_send(
     - from_draft_id: send an existing draft
     """
     if from_draft_id:
+        safe_id(from_draft_id, "from_draft_id")
         gmail("POST", "/drafts/send", body={"id": from_draft_id})
         return json.dumps({"sent": True, "from_draft": from_draft_id}, indent=2, ensure_ascii=False)
 
@@ -159,6 +166,7 @@ def gmail_send(
     references_header = ""
     in_reply_to_header = ""
     if in_reply_to:
+        safe_id(in_reply_to, "in_reply_to")
         orig = gmail("GET", f"/messages/{in_reply_to}", params={
             "format": "metadata",
             "metadataHeaders": "Message-ID,References,Subject,From,To,Cc",
@@ -180,6 +188,7 @@ def gmail_send(
             orig_subj = headers.get("subject", "")
             subject = orig_subj if orig_subj.lower().startswith("re:") else f"Re: {orig_subj}"
     elif forward_from:
+        safe_id(forward_from, "forward_from")
         orig = gmail("GET", f"/messages/{forward_from}", params={
             "format": "metadata",
             "metadataHeaders": "Subject",
@@ -211,6 +220,7 @@ def gmail_send(
 def gmail_mark_read(message_id: str, read: bool = True) -> str:
     """Mark a message as read (read=True) or unread (read=False).
     Implemented in Gmail by removing/adding the UNREAD label."""
+    safe_id(message_id, "message_id")
     body = {"removeLabelIds": ["UNREAD"]} if read else {"addLabelIds": ["UNREAD"]}
     return json.dumps(
         gmail("POST", f"/messages/{message_id}/modify", body=body),
@@ -223,6 +233,7 @@ def gmail_mark_read(message_id: str, read: bool = True) -> str:
 def gmail_flag(message_id: str, flagged: bool = True) -> str:
     """Star (flagged=True) or unstar (flagged=False) a message.
     Gmail uses the STARRED label for stars."""
+    safe_id(message_id, "message_id")
     body = {"addLabelIds": ["STARRED"]} if flagged else {"removeLabelIds": ["STARRED"]}
     return json.dumps(
         gmail("POST", f"/messages/{message_id}/modify", body=body),
@@ -240,6 +251,7 @@ def gmail_move(message_id: str, destination: str) -> str:
     or one of Gmail's well-known label ids: 'INBOX', 'STARRED', 'SPAM',
     'TRASH', 'IMPORTANT', 'UNREAD'. Adds the destination label and removes
     the INBOX label (so the message leaves the inbox view)."""
+    safe_id(message_id, "message_id")
     body = {"addLabelIds": [destination], "removeLabelIds": ["INBOX"]}
     return json.dumps(
         gmail("POST", f"/messages/{message_id}/modify", body=body),
@@ -252,6 +264,7 @@ def gmail_move(message_id: str, destination: str) -> str:
 def gmail_archive(message_id: str) -> str:
     """Archive a message. In Gmail, archive = remove the INBOX label
     (the message remains in 'All Mail')."""
+    safe_id(message_id, "message_id")
     return json.dumps(
         gmail("POST", f"/messages/{message_id}/modify", body={"removeLabelIds": ["INBOX"]}),
         indent=2,
@@ -262,6 +275,7 @@ def gmail_archive(message_id: str) -> str:
 @server.tool()
 def gmail_mark_spam(message_id: str) -> str:
     """Mark a message as spam (adds the SPAM label, removes INBOX)."""
+    safe_id(message_id, "message_id")
     body = {"addLabelIds": ["SPAM"], "removeLabelIds": ["INBOX"]}
     return json.dumps(
         gmail("POST", f"/messages/{message_id}/modify", body=body),
@@ -273,6 +287,7 @@ def gmail_mark_spam(message_id: str) -> str:
 @server.tool()
 def gmail_delete(message_id: str) -> str:
     """Delete a message — uses Gmail's trash (recoverable)."""
+    safe_id(message_id, "message_id")
     gmail("POST", f"/messages/{message_id}/trash")
     return json.dumps({"deleted": True, "message_id": message_id})
 

@@ -17,5 +17,6 @@ def call(method: str, path: str, body=None, params=None) -> dict:
         method, f"{API}{path}", headers=headers, json=body, params=params, timeout=30
     )
     if r.status_code >= 400:
-        raise RuntimeError(f"gmail error {r.status_code}: {r.text}")
+        detail = r.text[:200] if r.text else ""
+        raise RuntimeError(f"gmail error {r.status_code}: {detail}")
     return r.json() if r.text else {}
