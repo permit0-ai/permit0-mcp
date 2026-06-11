@@ -48,7 +48,13 @@ def get_token() -> str:
         return creds.token
 
     if creds and creds.expired and creds.refresh_token:
-        creds.refresh(Request())
+        try:
+            creds.refresh(Request())
+        except Exception as exc:
+            raise RuntimeError(
+                f"Gmail token refresh failed ({exc}). "
+                f"Delete {TOKEN_PATH} and restart to re-authenticate."
+            ) from exc
         _save(creds)
         return creds.token
 

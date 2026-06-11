@@ -29,9 +29,16 @@ def get_token() -> str:
     accounts = app.get_accounts()
     if accounts:
         result = app.acquire_token_silent(SCOPES, account=accounts[0])
-        if result:
+        if result and "access_token" in result:
             _save_cache(cache)
             return result["access_token"]
+        if result and "error" in result:
+            print(
+                f"[outlook-mcp] silent token refresh failed: "
+                f"{result.get('error_description', result['error'])}; "
+                f"falling back to device-code login",
+                file=sys.stderr, flush=True,
+            )
     # No cached token — fall back to device code. Print the prompt to stderr
     # so it shows up even when launched as a subprocess of an MCP client.
     flow = app.initiate_device_flow(scopes=SCOPES)
@@ -39,9 +46,11 @@ def get_token() -> str:
         raise RuntimeError(f"device flow failed: {flow}")
     print(flow["message"], file=sys.stderr, flush=True)
     result = app.acquire_token_by_device_flow(flow)
-    _save_cache(cache)
     if "access_token" not in result:
-        raise RuntimeError(f"auth failed: {result.get('error_description')}")
+        raise RuntimeError(
+            f"auth failed: {result.get('error_description', result.get('error', 'unknown error'))}"
+        )
+    _save_cache(cache)
     return result["access_token"]
 
 

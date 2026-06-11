@@ -115,20 +115,27 @@ def outlook_draft(
         result = graph("PATCH", f"/me/messages/{draft_id}", body_obj)
     elif in_reply_to:
         result = graph("POST", f"/me/messages/{in_reply_to}/createReply")
+        draft_id = result.get("id")
+        if not draft_id:
+            raise ValueError(f"createReply did not return a draft id: {result}")
         if subject or body:
             update = {}
             if subject:
                 update["subject"] = subject
             if body:
                 update["body"] = {"content": body, "contentType": "Text"}
-            result = graph("PATCH", f"/me/messages/{result['id']}", update)
+            result = graph("PATCH", f"/me/messages/{draft_id}", update)
     elif forward_from:
+        if not to:
+            raise ValueError("'to' is required when forwarding a message")
         result = graph("POST", f"/me/messages/{forward_from}/createForward")
-        if to:
-            update = {"toRecipients": [{"emailAddress": {"address": to}}]}
-            if body:
-                update["body"] = {"content": body, "contentType": "Text"}
-            result = graph("PATCH", f"/me/messages/{result['id']}", update)
+        draft_id = result.get("id")
+        if not draft_id:
+            raise ValueError(f"createForward did not return a draft id: {result}")
+        update = {"toRecipients": [{"emailAddress": {"address": to}}]}
+        if body:
+            update["body"] = {"content": body, "contentType": "Text"}
+        result = graph("PATCH", f"/me/messages/{draft_id}", update)
     else:
         msg = {
             "subject": subject,
@@ -169,6 +176,8 @@ def outlook_send(
         return json.dumps({"sent": True, "replied_to": in_reply_to}, indent=2, ensure_ascii=False)
 
     if forward_from:
+        if not to:
+            raise ValueError("'to' is required when forwarding a message")
         payload = {"toRecipients": [{"emailAddress": {"address": to}}]}
         if body:
             payload["comment"] = body
