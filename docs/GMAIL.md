@@ -25,7 +25,7 @@ This provides the `permit0-gmail-mcp` command used to launch the server.
 ### With Docker
 
 ```bash
-docker build -t permit0-gmail-mcp gmail-mcp
+docker build -t permit0-gmail-mcp -f gmail-mcp/Dockerfile .
 ```
 
 See the repo [`README.md`](../README.md) for wiring the container into an MCP

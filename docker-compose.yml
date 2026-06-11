@@ -20,7 +20,9 @@
 
 services:
   gmail:
-    build: ./gmail-mcp
+    build:
+      context: .
+      dockerfile: gmail-mcp/Dockerfile
     image: permit0-gmail-mcp
     ports:
       - "8000:8000"
@@ -36,7 +38,9 @@ services:
     restart: unless-stopped
 
   outlook:
-    build: ./outlook-mcp
+    build:
+      context: .
+      dockerfile: outlook-mcp/Dockerfile
     image: permit0-outlook-mcp
     ports:
       - "8001:8000"

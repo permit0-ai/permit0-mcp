@@ -4,10 +4,10 @@ Usable by any MCP-compatible client or agent framework.
 
 This is a **plain MCP server** — no permit0 evaluation inside. All policy
 enforcement lives at the permit0 hook layer
-(`permit0 hook`), which strips the `mcp__<server>__` prefix from each tool
-name and matches it against `packs/email/normalizers/gmail_*.yaml`.
+(``permit0 hook``), which strips the ``mcp__<server>__`` prefix from each tool
+name and matches it against ``packs/email/normalizers/gmail_*.yaml``.
 
-This server does NOT expose `set_forwarding` or `add_delegate` — those
+This server does NOT expose ``set_forwarding`` or ``add_delegate`` — those
 are account-takeover vectors and an LLM agent has no legitimate need
 for them. The corresponding norm actions still exist in the catalog so
 any other code path that attempts them is caught by permit0.
@@ -16,19 +16,14 @@ Configuration:
     GMAIL_CREDENTIALS    — path to OAuth credentials.json
                            (default ~/.permit0/gmail_credentials.json)
 """
-import json
-import os
 
-from mcp.server.fastmcp import FastMCP
+from permit0_mcp_shared.response import to_json
+from permit0_mcp_shared.server import create_server, run_server
 
 from .gmail import call as gmail
 from .mime import build_raw
 
-server = FastMCP(
-    "permit0-gmail",
-    host=os.environ.get("MCP_HOST", "127.0.0.1"),
-    port=int(os.environ.get("MCP_PORT", "8000")),
-)
+server = create_server("permit0-gmail")
 
 
 # ── Search / Read ─────────────────────────────────────────────
@@ -46,16 +41,14 @@ def gmail_search(query: str = "", top: int = 10, page_token: str = "") -> str:
         params["q"] = query
     if page_token:
         params["pageToken"] = page_token
-    return json.dumps(gmail("GET", "/messages", params=params), indent=2, ensure_ascii=False)
+    return to_json(gmail("GET", "/messages", params=params))
 
 
 @server.tool()
 def gmail_read(message_id: str) -> str:
     """Read full content of one message by id (subject, body, headers, labels)."""
-    return json.dumps(
+    return to_json(
         gmail("GET", f"/messages/{message_id}", params={"format": "full"}),
-        indent=2,
-        ensure_ascii=False,
     )
 
 
@@ -63,10 +56,8 @@ def gmail_read(message_id: str) -> str:
 def gmail_read_thread(thread_id: str) -> str:
     """Read all messages in a thread (Gmail's native thread concept).
     ``thread_id`` is a Gmail threadId."""
-    return json.dumps(
+    return to_json(
         gmail("GET", f"/threads/{thread_id}", params={"format": "full"}),
-        indent=2,
-        ensure_ascii=False,
     )
 
 
@@ -75,7 +66,7 @@ def gmail_list_mailboxes() -> str:
     """List all Gmail labels (system + user). Labels in Gmail are the
     equivalent of mailboxes / folders in Outlook. Use the returned label
     ids with gmail_move."""
-    return json.dumps(gmail("GET", "/labels"), indent=2, ensure_ascii=False)
+    return to_json(gmail("GET", "/labels"))
 
 
 # ── Draft / Send ──────────────────────────────────────────────
@@ -130,7 +121,7 @@ def gmail_draft(
         result = gmail("PUT", f"/drafts/{draft_id}", body=payload)
     else:
         result = gmail("POST", "/drafts", body=payload)
-    return json.dumps(result, indent=2, ensure_ascii=False)
+    return to_json(result)
 
 
 @server.tool()
@@ -153,7 +144,7 @@ def gmail_send(
     """
     if from_draft_id:
         gmail("POST", "/drafts/send", body={"id": from_draft_id})
-        return json.dumps({"sent": True, "from_draft": from_draft_id}, indent=2, ensure_ascii=False)
+        return to_json({"sent": True, "from_draft": from_draft_id})
 
     thread_id = ""
     references_header = ""
@@ -199,9 +190,8 @@ def gmail_send(
     if thread_id:
         send_body["threadId"] = thread_id
     result = gmail("POST", "/messages/send", body=send_body)
-    return json.dumps(
+    return to_json(
         {"sent": True, "id": result.get("id"), "threadId": result.get("threadId")},
-        indent=2, ensure_ascii=False,
     )
 
 
@@ -212,10 +202,8 @@ def gmail_mark_read(message_id: str, read: bool = True) -> str:
     """Mark a message as read (read=True) or unread (read=False).
     Implemented in Gmail by removing/adding the UNREAD label."""
     body = {"removeLabelIds": ["UNREAD"]} if read else {"addLabelIds": ["UNREAD"]}
-    return json.dumps(
+    return to_json(
         gmail("POST", f"/messages/{message_id}/modify", body=body),
-        indent=2,
-        ensure_ascii=False,
     )
 
 
@@ -224,10 +212,8 @@ def gmail_flag(message_id: str, flagged: bool = True) -> str:
     """Star (flagged=True) or unstar (flagged=False) a message.
     Gmail uses the STARRED label for stars."""
     body = {"addLabelIds": ["STARRED"]} if flagged else {"removeLabelIds": ["STARRED"]}
-    return json.dumps(
+    return to_json(
         gmail("POST", f"/messages/{message_id}/modify", body=body),
-        indent=2,
-        ensure_ascii=False,
     )
 
 
@@ -241,10 +227,8 @@ def gmail_move(message_id: str, destination: str) -> str:
     'TRASH', 'IMPORTANT', 'UNREAD'. Adds the destination label and removes
     the INBOX label (so the message leaves the inbox view)."""
     body = {"addLabelIds": [destination], "removeLabelIds": ["INBOX"]}
-    return json.dumps(
+    return to_json(
         gmail("POST", f"/messages/{message_id}/modify", body=body),
-        indent=2,
-        ensure_ascii=False,
     )
 
 
@@ -252,10 +236,8 @@ def gmail_move(message_id: str, destination: str) -> str:
 def gmail_archive(message_id: str) -> str:
     """Archive a message. In Gmail, archive = remove the INBOX label
     (the message remains in 'All Mail')."""
-    return json.dumps(
+    return to_json(
         gmail("POST", f"/messages/{message_id}/modify", body={"removeLabelIds": ["INBOX"]}),
-        indent=2,
-        ensure_ascii=False,
     )
 
 
@@ -263,10 +245,8 @@ def gmail_archive(message_id: str) -> str:
 def gmail_mark_spam(message_id: str) -> str:
     """Mark a message as spam (adds the SPAM label, removes INBOX)."""
     body = {"addLabelIds": ["SPAM"], "removeLabelIds": ["INBOX"]}
-    return json.dumps(
+    return to_json(
         gmail("POST", f"/messages/{message_id}/modify", body=body),
-        indent=2,
-        ensure_ascii=False,
     )
 
 
@@ -274,7 +254,7 @@ def gmail_mark_spam(message_id: str) -> str:
 def gmail_delete(message_id: str) -> str:
     """Delete a message — uses Gmail's trash (recoverable)."""
     gmail("POST", f"/messages/{message_id}/trash")
-    return json.dumps({"deleted": True, "message_id": message_id})
+    return to_json({"deleted": True, "message_id": message_id})
 
 
 # ── Mailbox management ────────────────────────────────────────
@@ -285,17 +265,11 @@ def gmail_create_mailbox(name: str) -> str:
     is 'labelShow' / 'show' so it appears in Gmail's left sidebar."""
     body = {"name": name, "labelListVisibility": "labelShow",
             "messageListVisibility": "show"}
-    return json.dumps(gmail("POST", "/labels", body=body), indent=2, ensure_ascii=False)
+    return to_json(gmail("POST", "/labels", body=body))
 
 
 def main() -> None:
-    # MCP_TRANSPORT: "stdio" (default, run as an MCP client subprocess),
-    # "http" (streamable-http — long-lived service, e.g. in Docker), or "sse".
-    transport = os.environ.get("MCP_TRANSPORT", "stdio")
-    if transport == "stdio":
-        server.run()
-    else:
-        server.run(transport="streamable-http" if transport == "http" else transport)
+    run_server(server)
 
 
 if __name__ == "__main__":
