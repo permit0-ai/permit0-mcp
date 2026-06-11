@@ -180,6 +180,8 @@ def gmail_send(
             orig_subj = headers.get("subject", "")
             subject = orig_subj if orig_subj.lower().startswith("re:") else f"Re: {orig_subj}"
     elif forward_from:
+        if not to:
+            raise ValueError("'to' is required when forwarding a message")
         orig = gmail("GET", f"/messages/{forward_from}", params={
             "format": "metadata",
             "metadataHeaders": "Subject",

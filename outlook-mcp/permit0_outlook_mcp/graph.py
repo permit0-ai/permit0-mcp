@@ -13,4 +13,11 @@ def call(method: str, path: str, body=None) -> dict:
     r = httpx.request(method, f"{GRAPH}{path}", headers=headers, json=body, timeout=30)
     if r.status_code >= 400:
         raise RuntimeError(f"graph error {r.status_code}: {r.text}")
-    return r.json() if r.text else {}
+    if not r.text:
+        return {}
+    try:
+        return r.json()
+    except ValueError as exc:
+        raise RuntimeError(
+            f"graph returned non-JSON response ({r.status_code}): {r.text[:200]}"
+        ) from exc
